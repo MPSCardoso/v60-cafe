@@ -1,0 +1,17 @@
+# Sistema e editores
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.swp
+
+# Arquivos locais de desenvolvimento
+.env
+.env.*
+!.env.example
+*.log
+node_modules/
+coverage/
+playwright-report/
+test-results/
