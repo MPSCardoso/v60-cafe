@@ -34,6 +34,23 @@
           <p>Seu ritual, no tempo certo.</p>
         </div>
       </header>
+      <div class="methods">
+        <div>
+          <label for="method">Método de preparo</label>
+          <select id="method">
+            <option value="standard">V60 padrão</option>
+            <option value="kasuya">Tetsu Kasuya 4:6</option>
+          </select>
+        </div>
+        <div id="profileField" hidden>
+          <label for="profile">Perfil da xícara</label>
+          <select id="profile">
+            <option value="sweet">Mais doce</option>
+            <option value="balanced">Equilibrado</option>
+            <option value="bright">Mais ácido</option>
+          </select>
+        </div>
+      </div>
       <div class="settings">
         <div>
           <label for="dose">Café (g)</label
@@ -61,8 +78,8 @@
       </div>
       <div class="stats">
         <div><b id="total">250 g</b><small>Água total</small></div>
-        <div><b>93 °C</b><small>Temperatura ref.</small></div>
-        <div><b>2:30–3:00</b><small>Extração ref.</small></div>
+        <div><b id="temperature">93 °C</b><small>Temperatura ref.</small></div>
+        <div><b id="duration">2:30–3:00</b><small>Extração ref.</small></div>
       </div>
       <div class="clock">
         <svg viewBox="0 0 210 210" aria-hidden="true">
@@ -118,15 +135,13 @@
         <h2>Etapas do preparo</h2>
         <div id="steps"></div>
       </section>
-      <p class="foot">
-        Tempos de referência para uma dose de 15 g. Ajuste a moagem e o ritmo
-        dos despejos conforme o café; conclua quando a drenagem terminar.
-      </p>
+      <p class="foot" id="guide"></p>
       <details>
         <summary>Antes de começar</summary>
         <p>
-          Escalde o filtro, descarte a água, use moagem média-fina, coloque o
-          café e zere a balança. Inicie o timer junto com o primeiro despejo.
+          Escalde o filtro e descarte a água. Use moagem <span id="grind">média-fina</span>,
+          coloque o café e zere a balança. Inicie o timer junto com o primeiro
+          despejo. Mantenha a tara entre os despejos.
         </p>
       </details>
       <button class="install" id="install" hidden>Instalar aplicativo</button>

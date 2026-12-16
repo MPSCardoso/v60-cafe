@@ -20,19 +20,46 @@ function getSaved() {
   }
 }
 const saved = getSaved();
-if (Number.isInteger(saved.dose) && saved.dose >= 5 && saved.dose <= 60)
-  $("dose").value = saved.dose;
-if ([...$("ratio").options].some((o) => o.value === saved.ratio))
-  $("ratio").value = saved.ratio;
+const defaults = {
+  standard: { dose: Number($("dose").defaultValue), ratio: $("ratio").value },
+  kasuya: { dose: 20, ratio: "15" },
+};
+const preferences = {
+  // Versões anteriores salvavam a dose e a proporção na raiz.
+  standard: saved.standard ?? { dose: saved.dose, ratio: saved.ratio },
+  kasuya: saved.kasuya ?? {},
+};
+function isKasuya() {
+  return $("method").value === "kasuya";
+}
+function restoreRecipe() {
+  const method = $("method").value;
+  const { dose, ratio } = preferences[method];
+  $("dose").value =
+    Number.isInteger(dose) && dose >= 5 && dose <= 60
+      ? dose
+      : defaults[method].dose;
+  $("ratio").value = [...$("ratio").options].some((o) => o.value === ratio)
+    ? ratio
+    : defaults[method].ratio;
+  $("profileField").hidden = !isKasuya();
+}
+if (saved.method === "kasuya") $("method").value = saved.method;
+if ([...$("profile").options].some((o) => o.value === saved.profile))
+  $("profile").value = saved.profile;
+restoreRecipe();
 if (typeof saved.sound === "boolean") $("sound").checked = saved.sound;
 if (typeof saved.awake === "boolean") $("awake").checked = saved.awake;
 function save() {
+  const method = $("method").value;
+  preferences[method] = { dose: dose(), ratio: $("ratio").value };
   try {
     localStorage.setItem(
       "v60-settings",
       JSON.stringify({
-        dose: dose(),
-        ratio: $("ratio").value,
+        ...preferences,
+        method,
+        profile: $("profile").value,
         sound: $("sound").checked,
         awake: $("awake").checked,
       }),
@@ -40,21 +67,22 @@ function save() {
   } catch {}
 }
 function dose() {
-  return Math.max(
-    5,
-    Math.min(
-      60,
-      Math.round($("dose").value === "" ? 15 : Number($("dose").value)),
-    ),
-  );
+  const value = $("dose").value || defaults[$("method").value].dose;
+  return Math.max(5, Math.min(60, Math.round(Number(value))));
 }
 function recipe() {
   const d = dose(),
-    total = Math.round(d * Number($("ratio").value)),
-    bloom = d * 3,
+    total = Math.round(d * Number($("ratio").value));
+  if (isKasuya()) return kasuyaRecipe(total, $("profile").value);
+  const bloom = d * 3,
     mid = Math.round(total * 0.6);
   return {
     total,
+    goal: 180,
+    duration: "2:30–3:00",
+    temperature: "93 °C",
+    grind: "média-fina",
+    guide: "Tempos de referência para 15 g. Ajuste a moagem e o ritmo dos despejos conforme o café. Conclua quando a drenagem terminar.",
     steps: [
       {
         t: 0,
@@ -99,6 +127,44 @@ function recipe() {
         a: "Aguarde a drenagem, sem adicionar mais água.",
       },
     ],
+  };
+}
+function kasuyaRecipe(total, profile) {
+  // Escale os pesos acumulados da receita de 300 g para evitar erros de soma.
+  const first = { sweet: 50, balanced: 60, bright: 70 }[profile];
+  const targets = [first, 120, 180, 240, 300].map((weight) =>
+    Math.round((total * weight) / 300),
+  );
+  const goal = 210;
+  const steps = [0, 45, 90, 130, 160].map((t, i) => {
+    const q = targets[i];
+    const add = q - (targets[i - 1] ?? 0);
+    return {
+      t,
+      n: `${i + 1}º despejo de 5`,
+      q,
+      add,
+      a:
+        i === 4
+          ? `Adicione os últimos ${add} g e deixe drenar até ${fmt(goal)}.`
+          : `Adicione ${add} g em círculos. Espere a água quase escoar.`,
+    };
+  });
+  steps.push({
+    t: goal,
+    n: "Retire o coador",
+    q: total,
+    add: 0,
+    a: "Retire o V60 e toque em Concluir para encerrar o preparo.",
+  });
+  return {
+    total,
+    goal,
+    duration: "3:30",
+    temperature: "92 °C",
+    grind: "grossa",
+    guide: "Os dois primeiros despejos usam 40% da água. Comece com menos água para realçar a doçura ou com mais para destacar a acidez. Divida os 60% restantes em três despejos. Tempos de referência para 20 g de café e 300 g de água.",
+    steps,
   };
 }
 const fmt = (s) =>
@@ -160,17 +226,22 @@ function setText(id, value) {
   if (element.textContent !== value) element.textContent = value;
 }
 function draw() {
-  const { total, steps } = recipe();
+  const { total, goal, duration, temperature, grind, guide, steps } = recipe();
   let i = 0;
   steps.forEach((s, j) => {
     if (elapsed >= s.t) i = j;
   });
   const s = steps[i];
+  const atGoal = elapsed >= goal;
   setText("total", total + " g");
+  setText("temperature", temperature);
+  setText("duration", duration);
+  setText("grind", grind);
+  setText("guide", guide);
   setText("clock", fmt(elapsed));
   $("ring").setAttribute(
     "stroke-dashoffset",
-    590.62 * (1 - Math.min(elapsed, 180) / 180),
+    590.62 * (1 - Math.min(elapsed, goal) / goal),
   );
   setText(
     "state",
@@ -182,19 +253,12 @@ function draw() {
           ? "PAUSADO"
           : "PRONTO",
   );
-  setText(
-    "next",
-    finished
-      ? "Tempo total"
-      : !started
-        ? "Meta: 03:00"
-        : i < steps.length - 1
-          ? "Próxima etapa em " +
-            fmt(Math.ceil(Math.max(0, steps[i + 1].t - elapsed)))
-          : elapsed < 180
-            ? "Meta: 03:00"
-            : "Verifique a drenagem",
-  );
+  let next = "Meta: " + fmt(goal);
+  if (finished) next = "Tempo total";
+  else if (atGoal) next = isKasuya() ? "Meta atingida" : "Verifique a drenagem";
+  else if (started && steps[i + 1])
+    next = "Próxima etapa em " + fmt(Math.ceil(steps[i + 1].t - elapsed));
+  setText("next", next);
   setText("stage", finished ? "Café pronto!" : s.n);
   setText("amount", (finished ? total : s.q) + " g");
   setText(
@@ -202,8 +266,8 @@ function draw() {
     finished
       ? "Retire o coador, homogeneíze a bebida e sirva."
       : !started
-        ? "Inicie o timer e umedeça todo o café."
-        : elapsed >= 180
+        ? `Use moagem ${grind}. Inicie o timer junto com o primeiro despejo.`
+        : atGoal && !isKasuya()
           ? "Tempo de referência atingido. Conclua quando terminar a drenagem."
           : s.a,
   );
@@ -218,9 +282,9 @@ function draw() {
           : "▶ Iniciar",
   );
   $("finish").disabled = !started || finished;
-  $("dose").disabled = started && !finished;
-  $("ratio").disabled = started && !finished;
-  const key = [total, steps[0].q, i, started, finished].join("-");
+  for (const id of ["method", "profile", "dose", "ratio"])
+    $(id).disabled = started && !finished;
+  const key = [$("method").value, total, steps[0].q, i, started, finished].join("-");
   if ($("steps").dataset.key !== key) {
     $("steps").dataset.key = key;
     $("steps").innerHTML = steps
@@ -230,13 +294,11 @@ function draw() {
       )
       .join("");
   }
-  if (running && i !== lastStage) {
-    if (lastStage >= 0) beep();
+  if (running) {
+    // No 4:6, a última etapa e a meta coincidem.
+    if ((lastStage >= 0 && i !== lastStage) || (atGoal && !lastMeta)) beep();
     lastStage = i;
-  }
-  if (running && elapsed >= 180 && !lastMeta) {
-    beep();
-    lastMeta = true;
+    lastMeta = atGoal;
   }
 }
 function tick() {
@@ -288,19 +350,22 @@ $("finish").onclick = () => {
   draw();
 };
 $("reset").onclick = reset;
-$("dose").oninput = () => {
+function updateRecipe() {
   save();
-  draw();
+  if (finished) reset();
+  else draw();
+}
+$("method").onchange = () => {
+  restoreRecipe();
+  updateRecipe();
 };
+$("profile").onchange = updateRecipe;
+$("dose").oninput = updateRecipe;
 $("dose").onchange = () => {
   $("dose").value = dose();
-  save();
-  draw();
+  updateRecipe();
 };
-$("ratio").onchange = () => {
-  save();
-  draw();
-};
+$("ratio").onchange = updateRecipe;
 $("sound").onchange = () => {
   save();
   initAudio();

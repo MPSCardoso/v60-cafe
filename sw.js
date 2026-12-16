@@ -1,5 +1,5 @@
 const PREFIX = "v60-cafe-" + self.registration.scope + "-";
-const CACHE = PREFIX + "v2";
+const CACHE = PREFIX + "v3";
 const ASSETS = [
   "./",
   "./index.html",
